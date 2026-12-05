@@ -9,6 +9,7 @@ import os from "node:os";
 import path from "node:path";
 
 const MAX_PAYLOAD_BYTES = 4096;
+const LOCKED_STATE = Symbol("testigo.lockedState");
 
 export const sha256hex = (buf) => crypto.createHash("sha256").update(buf).digest("hex");
 
@@ -146,7 +147,11 @@ export function append(root, spec) {
   const p = ledgerPath(root);
   return withLock(p, () => {
     const { lines, parsed, tornTail, missingNewline, tailOffset } = readLedger(root);
-    if (typeof spec === "function") spec = spec(stateFromEvents(parsed), parsed);
+    if (typeof spec === "function") {
+      const locked = stateFromEvents(parsed);
+      Object.defineProperty(locked, LOCKED_STATE, { value: true });
+      spec = spec(locked, parsed);
+    }
     if (!spec) return;
     const specs = Array.isArray(spec) ? spec : [spec];
     if (!specs.length) return;
@@ -246,14 +251,13 @@ function stateFromEvents(events) {
   return state;
 }
 
-/// A snapshot for readers. Writers must use append's factory so the snapshot
-/// and resulting event cannot be interleaved with another writer.
 export function readState(root) {
   return stateFromEvents(readLedger(root).parsed);
 }
 
-/// Case bindings (§1.4) come from case_link events, including when an old
-/// state JSON remains on disk from an earlier version. That cache is ignored.
-export function caseFor(root, termId, state = readState(root)) {
+export function caseFor(state, termId) {
+  if (!state || typeof state !== "object" || state[LOCKED_STATE] !== true) {
+    throw new TypeError("caseFor(state, termId) requires the locked state passed to append(root, (state) => ...)");
+  }
   return state.cases[termId] ?? `term:${termId}`;
 }
