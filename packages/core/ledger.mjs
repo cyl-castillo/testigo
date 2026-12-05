@@ -207,6 +207,15 @@ export function append(root, spec) {
   });
 }
 
+/// Empty only the final `hash` digest value, preserving all other bytes (§1.5).
+/// Returns null if `hash` is not the final member or does not match `expectedHash`.
+export function unhashEventLine(line, expectedHash) {
+  if (typeof line !== "string") return null;
+  const field = /("hash"\s*:\s*")([0-9a-f]{64})("\s*}\s*)$/.exec(line);
+  if (!field || field[2] !== expectedHash) return null;
+  return line.slice(0, field.index) + field[1] + field[3];
+}
+
 /// Walk the chain (§1.5): seq strictly increments, prevHash links, every
 /// content hash recomputes from the raw bytes.
 export function verifyChain(root, snapshot = readLedger(root)) {
@@ -220,12 +229,7 @@ export function verifyChain(root, snapshot = readLedger(root)) {
     } catch {
       return { ok: false, total: lines.length, brokenAtSeq: i, tornTail };
     }
-    // Require the final member and empty only its value. Rebuilding the
-    // suffix would silently drop added members (including a second payload).
-    const field = /("hash"\s*:\s*")([0-9a-f]{64})("\s*}\s*)$/.exec(line);
-    const unhashed = field && field[2] === v.hash
-      ? line.slice(0, field.index) + field[1] + field[3]
-      : null;
+    const unhashed = unhashEventLine(line, v.hash);
     const recomputed = unhashed === null ? null : sha256hex(Buffer.from(unhashed, "utf8"));
     if (unhashed === null || v.seq !== i || v.prevHash !== prev || recomputed !== v.hash) {
       return { ok: false, total: lines.length, brokenAtSeq: v.seq ?? i, tornTail };
