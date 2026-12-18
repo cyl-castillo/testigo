@@ -48,6 +48,19 @@ test("reference conformance and session-chain manifests", () => {
   }
 });
 
+test("verifier script uses no HTML or script injection sinks", () => {
+  const target = process.env.VERIFIER_HTML ? pathToFileURL(process.env.VERIFIER_HTML) : new URL("testigo-verifier.html", import.meta.url);
+  const html = fs.readFileSync(target, "utf8");
+  const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+  const forbiddenSinks = /\b(?:innerHTML|outerHTML|insertAdjacentHTML|document\.(?:write|writeln)|eval\s*\(|new\s+Function\b)/g;
+  const sinkHits = [...new Set([...script.matchAll(forbiddenSinks)].map((m) => m[0].replace(/\s*\($/, "")))];
+  assert.deepEqual(
+    sinkHits,
+    [],
+    `verifier script must not use HTML/script sinks (${sinkHits.join(", ")}) — use DOM APIs (document.createElement, textContent, replaceChildren) so untrusted packet values are always rendered as text`,
+  );
+});
+
 test("browser rendering treats packet values as text", async (t) => {
   const browser = await chromium.launch({ headless: true, ...(process.env.BROWSER_CHANNEL ? { channel: process.env.BROWSER_CHANNEL } : {}) });
   try {

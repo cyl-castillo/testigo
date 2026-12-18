@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { append, ledgerPath, readLedger, verifyChain } from "./vendor/core/ledger.mjs";
+import { append, caseFor, ledgerPath, readLedger, readState, verifyChain } from "./vendor/core/ledger.mjs";
 
 const sandbox = fs.mkdtempSync(path.join(os.tmpdir(), "testigo-ledger-test-"));
 const oldDataHome = process.env.XDG_DATA_HOME;
@@ -221,4 +221,51 @@ test("failed final fsync reports failure but never discards a fully written even
   const [written] = readLedger(root).parsed;
   const next = add(root, "retry");
   check(root, [written, next]);
+});
+
+test("caseFor requires the locked state passed to append's factory", () => {
+  const root = path.join(sandbox, "locked-case-for");
+  append(root, { caseId: "jira:LOCK-1", kind: "case_link", termId: "t1", actor: "system", payload: {} });
+
+  let resolved;
+  append(root, (state) => {
+    resolved = [caseFor(state, "t1"), caseFor(state, "t2")];
+    return { caseId: resolved[0], kind: "prompt", termId: "t1", actor: "human", payload: { prompt: "hi" } };
+  });
+  assert.deepEqual(resolved, ["jira:LOCK-1", "term:t2"]);
+
+  const unlocked = readState(root);
+  for (const invalid of [root, unlocked, { cases: { t1: "jira:LOCK-1" } }, null, undefined]) {
+    assert.throws(
+      () => caseFor(invalid, "t1"),
+      /caseFor\(state, termId\) requires the locked state passed to append\(root, \(state\) => \.\.\.\)/,
+    );
+  }
+});
+
+test("production writers never import readState alongside append from ledger.mjs", () => {
+  const repo = fileURLToPath(new URL("..", import.meta.url));
+  const dirs = [
+    path.join(repo, "packages", "core"),
+    path.join(repo, "cli", "lib"),
+    path.join(repo, "cli", "bin"),
+  ];
+  const violations = [];
+  for (const dir of dirs) {
+    for (const name of fs.readdirSync(dir).filter((f) => f.endsWith(".mjs"))) {
+      const file = path.join(dir, name);
+      const src = fs.readFileSync(file, "utf8");
+      const imported = new Set();
+      for (const m of src.matchAll(/import\s*\{([^}]*)\}\s*from\s*["'][^"']*ledger\.mjs["']/g)) {
+        for (const part of m[1].split(",")) {
+          const spec = part.trim().split(/\s+as\s+/)[0].trim();
+          if (spec) imported.add(spec);
+        }
+      }
+      if (imported.has("append") && imported.has("readState")) {
+        violations.push(`${path.relative(repo, file)}: imports both append and readState from ledger.mjs — derive writer bindings inside append(root, (state, events) => ...) instead of reading unlocked state`);
+      }
+    }
+  }
+  assert.deepEqual(violations, []);
 });

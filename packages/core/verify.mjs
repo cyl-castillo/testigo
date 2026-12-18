@@ -6,6 +6,8 @@
 
 import crypto from "node:crypto";
 
+import { sha256hex, unhashEventLine } from "./ledger.mjs";
+
 const TESTIGO_TYPE = "https://github.com/cyl-castillo/testigo/attestation/v0.1";
 const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const isHash = (v) => typeof v === "string" && /^[0-9a-f]{64}$/.test(v);
@@ -56,8 +58,6 @@ function checkStructure(st) {
   }
   return null;
 }
-
-const sha256hex = (buf) => crypto.createHash("sha256").update(buf).digest("hex");
 
 /// Returns { valid, firstFailure, counts, timestamp, keyId } —
 /// Failure codes include profile/structure checks (payloadType, statementType,
@@ -127,11 +127,8 @@ export function verifyPacket(pkt) {
     }
     if (prevHash !== prev) return fail("linkage");
     if (typeof e.line === "string" && !e.redacted) {
-      // hash must be final; preserve every byte except the digest itself.
-      const field = /("hash"\s*:\s*")([0-9a-f]{64})("\s*}\s*)$/.exec(e.line);
-      if (!field || field[2] !== hash) return fail("contentHash");
-      const unhashed = e.line.slice(0, field.index) + field[1] + field[3];
-      if (sha256hex(Buffer.from(unhashed, "utf8")) !== hash)
+      const unhashed = unhashEventLine(e.line, hash);
+      if (unhashed === null || sha256hex(Buffer.from(unhashed, "utf8")) !== hash)
         return fail("contentHash");
       counts.recomputed++;
     }

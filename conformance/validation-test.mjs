@@ -38,7 +38,9 @@ for (const dir of ["vectors", "../predicate/vectors"]) {
       }
       for (const e of st.predicate.events) if (e.line && !e.redacted) {
         const parsed = JSON.parse(e.line);
-        assert.equal(sha(e.line.slice(0, e.line.lastIndexOf('"hash":"')) + '"hash":""}'), parsed.hash, `${v.file}: content must recompute`);
+        const field = /("hash"\s*:\s*")([0-9a-f]{64})("\s*}\s*)$/.exec(e.line);
+        assert.ok(field && field[2] === parsed.hash, `${v.file}: hash must be the final member`);
+        assert.equal(sha(e.line.slice(0, field.index) + field[1] + field[3]), parsed.hash, `${v.file}: content must recompute`);
       }
     }
     signed++;

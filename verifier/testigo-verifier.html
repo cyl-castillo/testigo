@@ -99,7 +99,9 @@ function cell(row, value, cls = "") {
 
 function renderTimestamp(tsp, digest, tokenBytes, genTime) {
   const d = $("tsp");
-  d.innerHTML = "<h3>Timestamp</h3>";
+  d.replaceChildren();
+  const h3 = document.createElement("h3");
+  h3.textContent = "Timestamp";
   const meta = document.createElement("div");
   meta.className = "mono";
   meta.textContent = `type: rfc3161 · TSA: ${tsp.tsaUrl ?? "?"} · imprint (sha256 of signature): ${digest}${genTime ? ` · claimed genTime: ${genTime}` : ""}`;
@@ -114,7 +116,7 @@ function renderTimestamp(tsp, digest, tokenBytes, genTime) {
     "openssl ts -reply -in packet.tsr -text",
     `openssl ts -verify -digest ${digest} -in packet.tsr -CAfile <tsa-chain.pem>`,
   ].join("\n");
-  d.append(meta, a, pre);
+  d.append(h3, meta, a, pre);
 }
 
 
@@ -171,7 +173,8 @@ function checkStructure(st) {
 }
 
 async function load(f) {
-  $("summary").textContent = ""; $("summary").className = "check"; $("oks").innerHTML = ""; $("notes").innerHTML = ""; $("meta").innerHTML = ""; $("events").innerHTML = ""; $("tsp").innerHTML = "";
+  $("summary").textContent = ""; $("summary").className = "check";
+  for (const id of ["oks", "notes", "meta", "events", "tsp"]) $(id).replaceChildren();
   $("result").style.display = "block";
   let packet;
   try { packet = JSON.parse(await f.text()); } catch { check("fail", "Not valid JSON."); return; }
@@ -245,20 +248,19 @@ async function load(f) {
   // 3b. Process context (spec §2.6): provider / contextArtifacts / session
   // window / owner. All optional; present ones must be well-formed. The
   // window is the one claim a verifier can check against the hashed lines.
-  const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
   const nonEmpty = (v) => typeof v === "string" && v.length > 0;
   let ctxProblem = null;
   if (pred.provider !== undefined) {
     const p = pred.provider;
-    if (!isObj(p) || !isObj(p.harness) || !nonEmpty(p.harness.name) || !nonEmpty(p.harness.version)) ctxProblem = "provider.harness needs a non-empty name and version";
-    else if (p.agent !== undefined && !isObj(p.agent)) ctxProblem = "provider.agent is not an object";
-    else if (p.languageModels !== undefined && !(Array.isArray(p.languageModels) && p.languageModels.every(isObj))) ctxProblem = "provider.languageModels is not an array of objects";
+    if (!isObject(p) || !isObject(p.harness) || !nonEmpty(p.harness.name) || !nonEmpty(p.harness.version)) ctxProblem = "provider.harness needs a non-empty name and version";
+    else if (p.agent !== undefined && !isObject(p.agent)) ctxProblem = "provider.agent is not an object";
+    else if (p.languageModels !== undefined && !(Array.isArray(p.languageModels) && p.languageModels.every(isObject))) ctxProblem = "provider.languageModels is not an array of objects";
   }
   if (!ctxProblem && pred.contextArtifacts !== undefined) {
     if (!Array.isArray(pred.contextArtifacts)) ctxProblem = "contextArtifacts is not an array";
     else for (const a of pred.contextArtifacts) {
-      if (!isObj(a) || (Object.hasOwn(a, "uri") === Object.hasOwn(a, "data") || !nonEmpty(a.uri ?? a.data))) { ctxProblem = "a context artifact needs exactly one of uri / data"; break; }
-      if (a.digest !== undefined && !(isObj(a.digest) && /^[0-9a-f]{64}$/.test(a.digest.sha256 ?? ""))) { ctxProblem = "a context artifact digest is not a lowercase hex sha256"; break; }
+      if (!isObject(a) || (Object.hasOwn(a, "uri") === Object.hasOwn(a, "data") || !nonEmpty(a.uri ?? a.data))) { ctxProblem = "a context artifact needs exactly one of uri / data"; break; }
+      if (a.digest !== undefined && !(isObject(a.digest) && /^[0-9a-f]{64}$/.test(a.digest.sha256 ?? ""))) { ctxProblem = "a context artifact digest is not a lowercase hex sha256"; break; }
       if (a.tags !== undefined && !(Array.isArray(a.tags) && a.tags.every(nonEmpty))) { ctxProblem = "context artifact tags must be non-empty strings"; break; }
     }
   }
@@ -355,10 +357,15 @@ async function load(f) {
     $("meta").appendChild(c);
   }
   const tbl = document.createElement("table");
-  tbl.innerHTML = "<tr><th>seq</th><th>kind</th><th>actor</th><th>detail</th></tr>";
+  const header = document.createElement("tr");
+  for (const heading of ["seq", "kind", "actor", "detail"]) {
+    const th = document.createElement("th");
+    th.textContent = heading;
+    header.appendChild(th);
+  }
+  tbl.appendChild(header);
   for (const e of events) {
     const tr = document.createElement("tr");
-    // Packet values are untrusted even when the signature verifies.
     if (e.stub) {
       cell(tr, e.stub.seq);
       cell(tr, "stub", "kind muted");

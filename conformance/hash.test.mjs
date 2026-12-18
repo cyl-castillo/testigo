@@ -8,7 +8,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { append, ledgerPath, readLedger, verifyChain } from "../packages/core/ledger.mjs";
+import { append, ledgerPath, readLedger, unhashEventLine, verifyChain } from "../packages/core/ledger.mjs";
 import { exportPacket } from "../packages/core/export.mjs";
 import { verifyPacket as cliVerify } from "../packages/core/verify.mjs";
 import { verifyPacket as referenceVerify } from "./verify.mjs";
@@ -91,4 +91,52 @@ test("ledger verification and export reject unsealed suffixes", async (t) => {
   assert.equal(cliVerify(packet).valid, true);
   assert.equal(referenceVerify(packet).valid, true);
   assert.equal(readLedger(root).lines.length, 1);
+});
+
+test("unhashEventLine requires hash as the final member and preserves all surrounding bytes", () => {
+  const digest = "a".repeat(64);
+  assert.equal(
+    unhashEventLine(`{"seq":0,"payload":{"hash":"${"b".repeat(64)}"},"hash":"${digest}"}`, digest),
+    `{"seq":0,"payload":{"hash":"${"b".repeat(64)}"},"hash":""}`,
+  );
+  assert.equal(
+    unhashEventLine(`{"seq":0,"hash" : "${digest}" } \t`, digest),
+    `{"seq":0,"hash" : "" } \t`,
+  );
+  for (const bad of [
+    `{"seq":0,"hash":"${digest}","extra":1}`,
+    `{"seq":0,"hash":"${digest}","payload":{"tampered":true}}`,
+    `{"seq":0,"hash":"${"b".repeat(64)}"}`,
+    `{"seq":0,"hash":"${"A".repeat(64)}"}`,
+    null,
+    123,
+  ]) {
+    assert.equal(unhashEventLine(bad, digest), null, `must reject ${String(bad)}`);
+  }
+});
+
+test("no code recomputes event hashes by slicing at lastIndexOf or rebuilding the suffix", () => {
+  const repo = path.resolve(HERE, "..");
+  const forbidden = [
+    /lastIndexOf\(\s*['"]\\?"hash\\?":/,
+    /\+\s*['"]\\?"hash\\?":\\?"\\?"\}['"]/,
+  ];
+  const violations = [];
+  function walk(dir) {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (entry.name === ".git" || entry.name === "node_modules") continue;
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (entry.name.endsWith(".mjs") || entry.name.endsWith(".html")) {
+        const src = fs.readFileSync(full, "utf8");
+        if (forbidden.some((re) => re.test(src))) {
+          violations.push(
+            `${path.relative(repo, full)}: recomputes event hash by slicing/rebuilding the suffix (SPEC §1.5) — require "hash" as the final member via unhashEventLine() from packages/core/ledger.mjs (or the anchored final-member regex in independent verifiers)`,
+          );
+        }
+      }
+    }
+  }
+  walk(repo);
+  assert.deepEqual(violations, []);
 });

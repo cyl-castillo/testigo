@@ -16,8 +16,7 @@ class Element {
   style = {};
   classList = { add() {}, remove() {} };
   textContent = "";
-  set innerHTML(value) { this.children = []; this.html = value; }
-  get innerHTML() { return this.html; }
+  replaceChildren(...children) { this.children = [...children]; }
   addEventListener() {}
   appendChild(child) { this.children.push(child); }
   append(...children) { this.children.push(...children); }
@@ -35,7 +34,15 @@ const document = {
 };
 const context = vm.createContext({ document, crypto: crypto.webcrypto, TextEncoder, TextDecoder, atob, Blob,
   URL: { createObjectURL() { return "blob:test"; } } });
-vm.runInContext(html.match(/<script>([\s\S]*?)<\/script>/)[1], context);
+const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+const forbiddenSinks = /\b(?:innerHTML|outerHTML|insertAdjacentHTML|document\.(?:write|writeln)|eval\s*\(|new\s+Function\b)/g;
+const sinkHits = [...new Set([...script.matchAll(forbiddenSinks)].map((m) => m[0].replace(/\s*\($/, "")))];
+assert.deepEqual(
+  sinkHits,
+  [],
+  `verifier/testigo-verifier.html must not use HTML/script sinks (${sinkHits.join(", ")}) — use DOM APIs (document.createElement, textContent, replaceChildren) so untrusted packet values are always rendered as text`,
+);
+vm.runInContext(script, context);
 let count = 0;
 for (const dir of ["vectors", "../predicate/vectors"]) {
   const manifest = JSON.parse(fs.readFileSync(path.join(here, dir, "manifest.json")));

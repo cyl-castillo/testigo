@@ -49,7 +49,7 @@ export async function attachEvidence(root, { target, source = "file", note, term
     // (lock-acquisition) order; an unsessioned tail still names its terminal.
     const term = termId ?? events.findLast((e) => e.sessionId)?.sessionId ?? events.at(-1)?.termId;
     return {
-      caseId: term ? caseFor(root, term, state) : "unbound",
+      caseId: term ? caseFor(state, term) : "unbound",
       ...(turnId ? { turnId } : {}),
       kind: "external_evidence",
       ...(term ? { termId: term, sessionId: term } : {}),

@@ -9,6 +9,7 @@ import os from "node:os";
 import path from "node:path";
 
 const MAX_PAYLOAD_BYTES = 4096;
+const LOCKED_STATE = Symbol("testigo.lockedState");
 
 export const sha256hex = (buf) => crypto.createHash("sha256").update(buf).digest("hex");
 
@@ -146,7 +147,11 @@ export function append(root, spec) {
   const p = ledgerPath(root);
   return withLock(p, () => {
     const { lines, parsed, tornTail, missingNewline, tailOffset } = readLedger(root);
-    if (typeof spec === "function") spec = spec(stateFromEvents(parsed), parsed);
+    if (typeof spec === "function") {
+      const locked = stateFromEvents(parsed);
+      Object.defineProperty(locked, LOCKED_STATE, { value: true });
+      spec = spec(locked, parsed);
+    }
     if (!spec) return;
     const specs = Array.isArray(spec) ? spec : [spec];
     if (!specs.length) return;
@@ -202,6 +207,15 @@ export function append(root, spec) {
   });
 }
 
+/// Empty only the final `hash` digest value, preserving all other bytes (§1.5).
+/// Returns null if `hash` is not the final member or does not match `expectedHash`.
+export function unhashEventLine(line, expectedHash) {
+  if (typeof line !== "string") return null;
+  const field = /("hash"\s*:\s*")([0-9a-f]{64})("\s*}\s*)$/.exec(line);
+  if (!field || field[2] !== expectedHash) return null;
+  return line.slice(0, field.index) + field[1] + field[3];
+}
+
 /// Walk the chain (§1.5): seq strictly increments, prevHash links, every
 /// content hash recomputes from the raw bytes.
 export function verifyChain(root, snapshot = readLedger(root)) {
@@ -215,12 +229,7 @@ export function verifyChain(root, snapshot = readLedger(root)) {
     } catch {
       return { ok: false, total: lines.length, brokenAtSeq: i, tornTail };
     }
-    // Require the final member and empty only its value. Rebuilding the
-    // suffix would silently drop added members (including a second payload).
-    const field = /("hash"\s*:\s*")([0-9a-f]{64})("\s*}\s*)$/.exec(line);
-    const unhashed = field && field[2] === v.hash
-      ? line.slice(0, field.index) + field[1] + field[3]
-      : null;
+    const unhashed = unhashEventLine(line, v.hash);
     const recomputed = unhashed === null ? null : sha256hex(Buffer.from(unhashed, "utf8"));
     if (unhashed === null || v.seq !== i || v.prevHash !== prev || recomputed !== v.hash) {
       return { ok: false, total: lines.length, brokenAtSeq: v.seq ?? i, tornTail };
@@ -246,14 +255,13 @@ function stateFromEvents(events) {
   return state;
 }
 
-/// A snapshot for readers. Writers must use append's factory so the snapshot
-/// and resulting event cannot be interleaved with another writer.
 export function readState(root) {
   return stateFromEvents(readLedger(root).parsed);
 }
 
-/// Case bindings (§1.4) come from case_link events, including when an old
-/// state JSON remains on disk from an earlier version. That cache is ignored.
-export function caseFor(root, termId, state = readState(root)) {
+export function caseFor(state, termId) {
+  if (!state || typeof state !== "object" || state[LOCKED_STATE] !== true) {
+    throw new TypeError("caseFor(state, termId) requires the locked state passed to append(root, (state) => ...)");
+  }
   return state.cases[termId] ?? `term:${termId}`;
 }

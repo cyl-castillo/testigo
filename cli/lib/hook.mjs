@@ -131,7 +131,7 @@ function hookEvent(input, state) {
   const session = input.session_id;
   const root = input.cwd;
   const termId = session;
-  const caseId = caseFor(root, termId, state);
+  const caseId = caseFor(state, termId);
 
   switch (input.hook_event_name) {
     case "SessionStart": {
