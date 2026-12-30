@@ -14,7 +14,8 @@ const isHash = (v) => typeof v === "string" && /^[0-9a-f]{64}$/.test(v);
 const isSeq = (v) => Number.isSafeInteger(v) && v >= 0;
 
 // Validate the signed structure before using it. Unknown predicate/ledger
-// members and event kinds remain additive; entry wrappers retain schema oneOf.
+// members, event kinds, actors and newer line versions remain additive; entry
+// wrappers retain schema oneOf.
 function checkStructure(st) {
   if (!isObject(st)) return "payload";
   if (st._type !== "https://in-toto.io/Statement/v1") return "statementType";
@@ -45,7 +46,8 @@ function checkStructure(st) {
           Object.keys(e).some((k) => !["line", "redacted"].includes(k))) return "entry";
       try { v = JSON.parse(e.line); } catch { return "entry"; }
       if (!isObject(v) || !Number.isInteger(v.ts) || typeof v.caseId !== "string" ||
-          typeof v.kind !== "string" || !["human", "agent", "system"].includes(v.actor) || !isObject(v.payload) ||
+          typeof v.kind !== "string" || typeof v.actor !== "string" || v.actor === "" || !isObject(v.payload) ||
+          (v.schemaVersion !== undefined && !(isSeq(v.schemaVersion) && v.schemaVersion >= 1)) ||
           ["turnId", "termId", "sessionId"].some((k) => v[k] !== undefined && typeof v[k] !== "string")) return "entry";
     } else {
       if (!isObject(e.stub) || Object.keys(e).some((k) => k !== "stub")) return "entry";

@@ -30,6 +30,8 @@ wrong, it is reading the same text in a different order.
 | `valid-minimal` | — | valid; 5/5 content hashes recompute |
 | `valid-redacted-stub` | §2.3 redaction + stubs | valid; 2 redacted + 1 stub **visibly reported** |
 | `valid-unknown-kind` | §1.7 open kinds | valid; unknown kinds MUST NOT fail verification |
+| `valid-actors` | §1.2.1 open actors | valid; every actor the spec describes and one it doesn't — an unknown actor MUST NOT fail verification |
+| `valid-line-versions` | §1.2.2 | valid; one ledger mixing line version 1, version 2 and a newer one |
 | `invalid-format` | §2.4 step 1 | reject: unknown format |
 | `invalid-keyid` | step 2 | reject: keyid ≠ sha256(publicKey) |
 | `invalid-signature` | step 3 | reject: DSSE signature invalid |
@@ -113,8 +115,9 @@ minimal DOM; it is not a visual or cross-browser compatibility test.
 
 The profile regression vectors cover signed unknown predicate types, wrong
 statement/payload types, required metadata, false range bounds, sequence
-gaps/duplicates/types across full, redacted and stub entries, and malformed
-structures. Full-line sequence mutations rehash and relink the entire chain;
+gaps/duplicates/types across full, redacted and stub entries, malformed
+actors and line versions, and malformed structures. Full-line sequence
+mutations rehash and relink the entire chain;
 digests and signatures are regenerated, so a stale signature cannot hide the
 semantic failure. Positive guards cover additive fields, unknown kinds,
 partial/single-event ranges, all-stub segments, legacy optional fields, and

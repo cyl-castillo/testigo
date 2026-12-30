@@ -2,15 +2,16 @@
 
 > **v0.2 is additive.** It adds the `session_start` / `model_switch` /
 > `tool_call` / `external_evidence` / `check_run` / `commit` event kinds and
-> the `prompt.payload.context` member (§1.7),
+> the `prompt.payload.context` member (§1.7), an open `actor` vocabulary
+> (§1.2.1), the `schemaVersion` line member (§1.2.2),
 > and the **process context** predicate fields (§2.6): `provider`,
 > `contextArtifacts`, `startTimestamp` / `endTimestamp`, `owner`. The packet
 > `format` (`testigo-proofpack/v0.1`) and the predicate type URI are
 > unchanged (§5): every v0.1 packet is a valid v0.2 packet, and a v0.1
-> verifier ignores the new fields. The fields mirror the *Agentic Process
-> Evidence* proposal (FINOS ai-governance-framework#384) so a packet can be
-> referenced as an APE session log — see
-> [docs/ape-mapping.md](docs/ape-mapping.md).
+> verifier ignores the new fields, though it rejects the new actors (§5). The
+> process context fields mirror the *Agentic Process Evidence* proposal (FINOS
+> ai-governance-framework#384) so a packet can be referenced as an APE session
+> log — see [docs/ape-mapping.md](docs/ape-mapping.md).
 
 Testigo defines two artifacts and the rules connecting them:
 
@@ -39,6 +40,7 @@ healing in §1.5.
 
 | Field | Type | Req | Meaning |
 |---|---|---|---|
+| `schemaVersion` | integer | no | line version (§1.2.2); absent means `1` |
 | `seq` | integer | yes | 0-based, strictly `prev.seq + 1` |
 | `ts` | integer | yes | epoch milliseconds (producer's local clock; `0` if unknown) |
 | `caseId` | string | yes | the intent thread (§1.4) |
@@ -46,13 +48,54 @@ healing in §1.5.
 | `kind` | string | yes | event kind (§1.7) |
 | `termId` | string | no | producer-scoped terminal/session binding |
 | `sessionId` | string | no | engine conversation id (e.g. Claude Code session) |
-| `actor` | string | yes | `human`, `agent`, or `system` |
+| `actor` | string | yes | who acted (§1.2.1); never empty |
 | `payload` | object | yes | kind-specific content (§1.7) |
 | `prevHash` | string | yes | `hash` of the previous event; `"genesis"` for `seq` 0 |
 | `hash` | string | yes | this event's content hash (§1.5) |
 
 Optional fields are **omitted** when absent (never `null`). `hash` MUST be the
-final member of the serialized object.
+final member of the serialized object; `schemaVersion`, when present, SHOULD be
+the first.
+
+#### 1.2.1 Actors
+
+`actor` names who the producer says caused the event:
+
+| actor | who |
+|---|---|
+| `human` | a person, acting on this event |
+| `agent` | the session's coding agent |
+| `agent:<id>` | one agent among several — a sub-agent, a reviewer, a remote caller; `<id>` is producer-scoped |
+| `system` | the capture itself: checkpoints, case links, session records |
+| `console` | the producing software acting on its own, such as stopping a turn at a budget cap |
+| `sponsor` | a standing policy a person set earlier, deciding without a person looking at this event |
+
+The vocabulary is open, like `kind`. Producers MAY use other values; verifiers
+MUST NOT fail on an `actor` they don't know, and MUST show it as written
+wherever they display it.
+
+Only the exact value `human` means that a person acted. Consumers counting human
+decisions MUST NOT count any other value, known or unknown: a `sponsor` approval
+records that nobody looked at that request, not that somebody did.
+
+#### 1.2.2 Line version
+
+`schemaVersion` is the version of the line itself: an integer, `1` or greater. A
+line without the member is version 1. Version 2 is the same record with the
+member present. `hash` covers the member like every other byte, and one ledger MAY
+mix versions.
+
+A later version may add members, but content still goes in `payload`: a redacted
+event keeps every other member (§2.3). The fields in §1.2 keep their names,
+types and meaning in every version: changing one is a breaking change (§5).
+
+- A producer MUST NOT append to a ledger that holds a line in a newer version
+  than it implements, nor heal its tail (§1.5): it cannot tell a torn line from a
+  shape it doesn't know.
+- A verifier MUST NOT fail a line for declaring a newer version. Linkage and
+  content hashes cover raw bytes and hold in any version. When verifying a
+  ledger, it SHOULD report the first `seq` in a version it doesn't implement:
+  what those members mean is not something it can vouch for.
 
 ### 1.3 Turns
 
@@ -139,9 +182,9 @@ anchored values found in refs or commit trailers.
 
 | kind | actor | payload (informative) |
 |---|---|---|
-| `prompt` | human | `{prompt, skill?, cwd?}` — opens a turn |
-| `approval_request` | agent | `{approvalId, tool, input (bounded), cwd?}` |
-| `approval_decision` | human | `{approvalId, tool?, decision: allow\|deny\|ask, reason?}` |
+| `prompt` | human | `{prompt, skill?, cwd?, permissionMode?}` — opens a turn; `permissionMode` is the approval mode the engine reported (v0.2) |
+| `approval_request` | agent | `{approvalId, tool, input (bounded), cwd?, model?, contextWindow?}` — `model` and `contextWindow` (tokens) are what the engine reported (v0.2) |
+| `approval_decision` | human \| sponsor | `{approvalId, tool?, decision: allow\|deny\|ask, reason?, policy?}` — `policy` names the policy that decided when `actor` is `sponsor` (v0.2) |
 | `tool_result` | agent | `{tool?, excerpt (bounded), truncated, failed?}` — `failed: true` when the engine reported the tool call as failed (v0.2) |
 | `snapshot` | system | `{commitSha}` — working-tree checkpoint (git) |
 | `turn_end` | agent | `{preSha?, postSha?, filesChanged?: [{status, path}], filesTruncated?}` — closes a turn |
@@ -317,9 +360,11 @@ SHA-256 hex digest. When `fromSeq` is zero it MUST be `"genesis"`.
 Each entry MUST match exactly one schema form: `{line, redacted}` with a
 string and a boolean, or `{stub}` with an object. Entry wrappers are closed
 as in the existing schema; unknown predicate fields, ledger fields, stub
-fields and event kinds remain allowed. Parsed lines MUST carry the required
-field types in §1.2, even when redacted; kind-specific payload content remains
-informative. A stub requires `seq`, `prevHash`, and `hash`; its `kind` is
+fields, event kinds and actors remain allowed. Parsed lines MUST carry the
+required fields in §1.2 with their types, even when redacted, and any optional
+field present MUST have its type (`schemaVersion`: an integer from `1` through
+`9007199254740991`); kind-specific payload content remains informative. A stub
+requires `seq`, `prevHash`, and `hash`; its `kind` is
 optional for compatibility with the published schema. Hashes are lowercase
 64-character SHA-256 hex strings; `prevHash` may also be `"genesis"`.
 
@@ -551,7 +596,8 @@ ids over a channel receivers already trust.
   per decision, replayable.
 - **EU AI Act, art. 14** (human oversight): `approval_request` /
   `approval_decision` pairs record what was asked, what a human decided, and
-  the stated reason, durably.
+  the stated reason, durably. Only decisions with `actor: human` are human
+  oversight (§1.2.1).
 - ISO/IEC 42001 and SOC 2 change-management controls map naturally onto
   packets attached to changes.
 - **FINOS AI Governance Framework, Agentic Process Evidence** (issue #384):
@@ -565,9 +611,10 @@ This mapping is informative, not legal advice.
 
 The predicate type URI carries the version
 (`https://github.com/cyl-castillo/testigo/attestation/v0.1`). Breaking changes bump the version;
-verifiers MUST reject predicate types they don't implement. Ledger-level additions (new kinds, new payload fields — §1.7) and
+verifiers MUST reject predicate types they don't implement. Ledger-level additions (new kinds, new payload fields — §1.7;
+new actors — §1.2.1; newer line versions — §1.2.2) and
 predicate-level optional members (§2.6) are non-breaking: verifiers MUST
-ignore unknown predicate fields and unknown kinds. v0.2 is such an addition
+ignore unknown predicate fields, kinds and actors. v0.2 is such an addition
 and keeps the v0.1 type URI.
 
 ### Verification changes
@@ -594,6 +641,13 @@ small-order point as the key or in the signature, now fails with `signature`.
 Until then the verdict depended on the Ed25519 library in use. No signer that
 follows RFC 8032 produces either one. Step 3 also names the equation now, which
 changes no verdict of the verifiers in this repository.
+
+The open `actor` vocabulary (§1.2.1) is a **loosening**: verifiers that enforced
+the closed list `human` / `agent` / `system` rejected correctly signed packets
+with `entry` because their producer named another actor. Those packets now
+verify. A missing, empty or non-string `actor` still fails with `entry`. A
+malformed `schemaVersion` (§1.2.2) now fails with `entry` as well, where it used to
+pass as an unknown ledger field.
 
 The browser's RFC 3161 handling is a **loosening**: an undecodable token or
 an imprint mismatch is now a warning rather than a packet failure, matching

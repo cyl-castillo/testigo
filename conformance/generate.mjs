@@ -69,6 +69,7 @@ function ledger(specs) {
   const out = [];
   specs.forEach((s, seq) => {
     const fields = {
+      ...(s.schemaVersion === undefined ? {} : { schemaVersion: s.schemaVersion }),
       seq,
       ts: 1789000000000 + seq * 1000,
       caseId: s.caseId,
@@ -606,6 +607,40 @@ add(
   { valid: true, counts: { entries: 7, recomputed: 7, redacted: 0, stubs: 0 }, timestamp: "none" },
 );
 
+// ---- actors and line versions (§1.2.1, §1.2.2) -----------------------------
+// Who acted is an open vocabulary, like `kind`: a verifier that keeps a closed
+// list rejects packets whose signature, linkage and hashes are all correct.
+// The same goes for a line written in a format version it does not know.
+
+const ACTORS = ledger([
+  { caseId: CASE, kind: "agent_identity", actor: "agent:urn:example:agent:7f3a", payload: { agentId: "urn:example:agent:7f3a" } },
+  { caseId: CASE, kind: "prompt", actor: "human", turnId: "turn-1", termId: "t-1", payload: { prompt: "run the checks", permissionMode: "default" } },
+  { caseId: CASE, kind: "snapshot", actor: "system", turnId: "turn-1", termId: "t-1", payload: { commitSha: "3f2a9c1d0b7e4a5f6c8d9e0f1a2b3c4d5e6f7a8b" } },
+  { caseId: CASE, kind: "approval_request", actor: "agent", turnId: "turn-1", termId: "t-1", payload: { approvalId: "a-1", tool: "Bash", input: { command: "npm test" }, model: "claude-opus-4-8", contextWindow: 200000 } },
+  { caseId: CASE, kind: "approval_decision", actor: "sponsor", turnId: "turn-1", termId: "t-1", payload: { approvalId: "a-1", tool: "Bash", decision: "allow", reason: "within the standing policy" } },
+  { caseId: CASE, kind: "budget_reached", actor: "console", turnId: "turn-1", termId: "t-1", payload: { capUsd: 5 } },
+  { caseId: CASE, kind: "turn_end", actor: "agent", turnId: "turn-1", termId: "t-1", payload: { filesChanged: [] } },
+  { caseId: CASE, kind: "prompt", actor: "robot", payload: { prompt: "an actor no verifier knows" } },
+]);
+add(
+  "valid-actors",
+  "Every actor §1.2.1 describes (human, agent, agent:<id>, system, console, sponsor) and one no verifier knows. The vocabulary is open: verifiers MUST NOT fail on an unknown actor, and only the exact value `human` counts as a person acting.",
+  packet({ entries: ACTORS.map(full), caseId: CASE, range: { fromSeq: 0, toSeq: 7, prevHashBefore: "genesis" }, head: { seq: 7, hash: ACTORS.at(-1).hash } }),
+  { valid: true, counts: { entries: 8, recomputed: 8, redacted: 0, stubs: 0 }, timestamp: "none" },
+);
+
+const VERSIONS = ledger([
+  { caseId: CASE, kind: "prompt", actor: "human", turnId: "turn-1", termId: "t-1", payload: { prompt: "written before the member existed" } },
+  { schemaVersion: 2, caseId: CASE, kind: "turn_end", actor: "agent", turnId: "turn-1", termId: "t-1", payload: { filesChanged: [] } },
+  { schemaVersion: 3, caseId: CASE, kind: "prompt", actor: "human", turnId: "turn-2", termId: "t-1", payload: { prompt: "written by a newer producer" } },
+]);
+add(
+  "valid-line-versions",
+  "One ledger mixing line format versions (§1.2.2): no schemaVersion member (version 1), version 2, and a version newer than any this spec defines. Hashing covers the raw bytes, so all three link and recompute; verifiers MUST NOT fail on a newer version.",
+  packet({ entries: VERSIONS.map(full), caseId: CASE, range: { fromSeq: 0, toSeq: 2, prevHashBefore: "genesis" }, head: { seq: 2, hash: VERSIONS.at(-1).hash } }),
+  { valid: true, counts: { entries: 3, recomputed: 3, redacted: 0, stubs: 0 }, timestamp: "none" },
+);
+
 // ---- timestamp vectors (need the one-time token fixture) -------------------
 
 if (fs.existsSync(TOKEN_FIXTURE)) {
@@ -811,6 +846,16 @@ for (const [prefix, addVector, profile] of [["", add, {}], ["sc-", scAdd, sc]]) 
     negative("invalid-session-chain-profile", "predicateType", { predicateType: SC_TYPE });
     positive("valid-legacy-no-redaction-count", { mutateStatement: s => { delete s.predicate.redactionCount; } });
     negative("invalid-missing-nonzero-redaction-count", "redactionCount", { entries: caseEntries(), mutateStatement: s => { delete s.predicate.redactionCount; } });
+    // An open vocabulary is still a required, nonempty string; an optional
+    // version is still an integer. `null` is not absence (§1.2).
+    const line = (mutate) => ({ entries: rechain((v, i) => { if (i === 1) mutate(v); }) });
+    negative("invalid-actor-missing", "entry", line(v => { delete v.actor; }));
+    negative("invalid-actor-empty", "entry", line(v => { v.actor = ""; }));
+    negative("invalid-actor-type", "entry", line(v => { v.actor = ["human"]; }));
+    negative("invalid-schema-version-type", "entry", line(v => { v.schemaVersion = "2"; }));
+    negative("invalid-schema-version-null", "entry", line(v => { v.schemaVersion = null; }));
+    negative("invalid-schema-version-zero", "entry", line(v => { v.schemaVersion = 0; }));
+    negative("invalid-schema-version-fraction", "entry", line(v => { v.schemaVersion = 1.5; }));
   } else {
     positive("valid-optional-metadata-absent", { mutateStatement: s => {
       for (const field of ["project", "generator", "caseId", "ledgerHead"]) delete s.predicate[field];

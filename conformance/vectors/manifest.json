@@ -288,6 +288,34 @@
       }
     },
     {
+      "file": "valid-actors.proofpack.json",
+      "description": "Every actor §1.2.1 describes (human, agent, agent:<id>, system, console, sponsor) and one no verifier knows. The vocabulary is open: verifiers MUST NOT fail on an unknown actor, and only the exact value `human` counts as a person acting.",
+      "expect": {
+        "valid": true,
+        "counts": {
+          "entries": 8,
+          "recomputed": 8,
+          "redacted": 0,
+          "stubs": 0
+        },
+        "timestamp": "none"
+      }
+    },
+    {
+      "file": "valid-line-versions.proofpack.json",
+      "description": "One ledger mixing line format versions (§1.2.2): no schemaVersion member (version 1), version 2, and a version newer than any this spec defines. Hashing covers the raw bytes, so all three link and recompute; verifiers MUST NOT fail on a newer version.",
+      "expect": {
+        "valid": true,
+        "counts": {
+          "entries": 3,
+          "recomputed": 3,
+          "redacted": 0,
+          "stubs": 0
+        },
+        "timestamp": "none"
+      }
+    },
+    {
       "file": "valid-timestamped.proofpack.json",
       "description": "Valid packet carrying a real RFC 3161 token over its signature (§2.5). Verifiers SHOULD report it as declared — and MUST NOT claim cryptographic token verification without a CMS stack.",
       "expect": {
@@ -671,6 +699,62 @@
       "expect": {
         "valid": false,
         "firstFailure": "redactionCount"
+      }
+    },
+    {
+      "file": "invalid-actor-missing.proofpack.json",
+      "description": "Signed-over isolated entry defect; the signature remains valid (no transport tamper).",
+      "expect": {
+        "valid": false,
+        "firstFailure": "entry"
+      }
+    },
+    {
+      "file": "invalid-actor-empty.proofpack.json",
+      "description": "Signed-over isolated entry defect; the signature remains valid (no transport tamper).",
+      "expect": {
+        "valid": false,
+        "firstFailure": "entry"
+      }
+    },
+    {
+      "file": "invalid-actor-type.proofpack.json",
+      "description": "Signed-over isolated entry defect; the signature remains valid (no transport tamper).",
+      "expect": {
+        "valid": false,
+        "firstFailure": "entry"
+      }
+    },
+    {
+      "file": "invalid-schema-version-type.proofpack.json",
+      "description": "Signed-over isolated entry defect; the signature remains valid (no transport tamper).",
+      "expect": {
+        "valid": false,
+        "firstFailure": "entry"
+      }
+    },
+    {
+      "file": "invalid-schema-version-null.proofpack.json",
+      "description": "Signed-over isolated entry defect; the signature remains valid (no transport tamper).",
+      "expect": {
+        "valid": false,
+        "firstFailure": "entry"
+      }
+    },
+    {
+      "file": "invalid-schema-version-zero.proofpack.json",
+      "description": "Signed-over isolated entry defect; the signature remains valid (no transport tamper).",
+      "expect": {
+        "valid": false,
+        "firstFailure": "entry"
+      }
+    },
+    {
+      "file": "invalid-schema-version-fraction.proofpack.json",
+      "description": "Signed-over isolated entry defect; the signature remains valid (no transport tamper).",
+      "expect": {
+        "valid": false,
+        "firstFailure": "entry"
       }
     }
   ]
