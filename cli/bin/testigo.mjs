@@ -205,12 +205,12 @@ switch (cmd) {
 
   case "verify": {
     const r = verifyChain(ROOT);
-    if (r.ok) {
-      console.log(`chain ok: ${r.total} events${r.tornTail ? " (torn tail tolerated)" : ""}`);
-    } else {
-      console.log(`chain BROKEN at seq ${r.brokenAtSeq} (${r.total} lines)`);
-      process.exit(1);
+    if (r.ok) console.log(`chain ok: ${r.total} events${r.tornTail ? " (torn tail tolerated)" : ""}`);
+    else console.log(`chain BROKEN at seq ${r.brokenAtSeq} (${r.total} lines)`);
+    if (r.newerVersionAtSeq !== undefined) {
+      console.log(`note: seq ${r.newerVersionAtSeq} has a newer version than this testigo implements; its hashes were checked, what it means was not. Nothing more is recorded in this ledger until testigo is updated`);
     }
+    if (!r.ok) process.exit(1);
     break;
   }
 

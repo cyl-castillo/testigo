@@ -23,7 +23,8 @@ const isHash = (v) => typeof v === "string" && /^[0-9a-f]{64}$/.test(v);
 const isSeq = (v) => Number.isSafeInteger(v) && v >= 0;
 
 // Validate the signed structure before using it. Unknown predicate/ledger
-// members and event kinds remain additive; entry wrappers retain schema oneOf.
+// members, event kinds, actors and newer line versions remain additive; entry
+// wrappers retain schema oneOf.
 function checkStructure(st, sessionChain = false) {
   if (!isObject(st)) return "payload";
   if (st._type !== "https://in-toto.io/Statement/v1") return "statementType";
@@ -61,7 +62,8 @@ function checkStructure(st, sessionChain = false) {
           Object.keys(e).some((k) => !["line", "redacted"].includes(k))) return "entry";
       try { v = JSON.parse(e.line); } catch { return "entry"; }
       if (!isObject(v) || !Number.isInteger(v.ts) || typeof v.caseId !== "string" ||
-          typeof v.kind !== "string" || !["human", "agent", "system"].includes(v.actor) || !isObject(v.payload) ||
+          typeof v.kind !== "string" || typeof v.actor !== "string" || v.actor === "" || !isObject(v.payload) ||
+          (v.schemaVersion !== undefined && !(isSeq(v.schemaVersion) && v.schemaVersion >= 1)) ||
           ["turnId", "termId", "sessionId"].some((k) => v[k] !== undefined && typeof v[k] !== "string")) return "entry";
     } else {
       if (!isObject(e.stub) || Object.keys(e).some((k) => k !== "stub")) return "entry";
@@ -76,6 +78,25 @@ function checkStructure(st, sessionChain = false) {
 }
 
 const sha256hex = (buf) => crypto.createHash("sha256").update(buf).digest("hex");
+
+// Points of order 1, 2, 4 or 8 (SPEC §2.4), with the top bit of the last byte
+// clear. Under such a public key a signature needs no private key and can fit
+// many payloads, or all of them. Libraries refuse them or not depending on
+// their version, so the verifier looks for itself.
+const SMALL_ORDER = [
+  "0100000000000000000000000000000000000000000000000000000000000000",
+  "c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac037a",
+  "0000000000000000000000000000000000000000000000000000000000000000",
+  "26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc05",
+  "ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+  "edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+  "eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+];
+function isSmallOrder(point) {
+  const y = Buffer.from(point);
+  y[31] &= 0x7f;
+  return SMALL_ORDER.includes(y.toString("hex"));
+}
 
 /// Verify one packet per §2.4. Returns:
 ///   { valid, firstFailure, counts: {entries, recomputed, redacted, stubs},
@@ -113,8 +134,10 @@ export function verifyPacket(pkt, enforce = {}) {
   ]);
   let sigOk = false;
   try {
+    const sig = Buffer.from(sigEntry.sig ?? "", "base64");
     const key = crypto.createPublicKey({ key: spki, format: "der", type: "spki" });
-    sigOk = crypto.verify(null, paeBuf, key, Buffer.from(sigEntry.sig ?? "", "base64"));
+    sigOk = pubRaw.length === 32 && !isSmallOrder(pubRaw) && !isSmallOrder(sig.subarray(0, 32)) &&
+      crypto.verify(null, paeBuf, key, sig);
   } catch {
     sigOk = false;
   }

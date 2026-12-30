@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { append, caseFor, ledgerPath, readLedger, readState, verifyChain } from "./vendor/core/ledger.mjs";
+import { append, caseFor, ledgerPath, readLedger, readState, sha256hex, verifyChain } from "./vendor/core/ledger.mjs";
 
 const sandbox = fs.mkdtempSync(path.join(os.tmpdir(), "testigo-ledger-test-"));
 const oldDataHome = process.env.XDG_DATA_HOME;
@@ -123,6 +123,58 @@ test("CLI verify reports the physical line index and validates a manual separato
   assert.match(restored.stdout, /chain ok: 3 events/);
   assert.deepEqual(bytes(root), repaired);
   check(root, events);
+});
+
+/// Chain a line this producer did not write onto the ledger, sealed per §1.5.
+function appendForeign(root, fields) {
+  const { parsed } = readLedger(root);
+  const event = { ...fields, seq: parsed.length, ts: 1, caseId: "tail-test", kind: "prompt", actor: "human", payload: {},
+    prevHash: parsed.at(-1)?.hash ?? "genesis" };
+  const hash = sha256hex(Buffer.from(JSON.stringify({ ...event, hash: "" }), "utf8"));
+  fs.appendFileSync(ledgerPath(root), JSON.stringify({ ...event, hash }) + "\n");
+}
+
+test("a ledger holding a newer line version is neither appended to nor healed", () => {
+  for (const tail of ["", '{"schemaVersion":3,"se']) {
+    const root = path.join(sandbox, `newer-${tail.length}`);
+    add(root, "first");
+    appendForeign(root, { schemaVersion: 3 });
+    fs.appendFileSync(ledgerPath(root), tail);
+    const before = bytes(root);
+    let ran = false;
+    assert.throws(() => append(root, () => { ran = true; }), /line version 3.*implements up to 2.*update testigo/s);
+    assert.equal(ran, false, "the event factory never sees a ledger this producer cannot continue");
+    assert.deepEqual(bytes(root), before);
+    assert.equal(fs.existsSync(`${ledgerPath(root)}.lock`), false);
+    assert.deepEqual(verifyChain(root), { ok: true, total: 2, tornTail: tail !== "", newerVersionAtSeq: 1 }, "the chain itself still verifies");
+  }
+});
+
+test("CLI verify names the first event in a newer line version", () => {
+  const root = path.join(sandbox, "verify-newer");
+  const verify = () => spawnSync(process.execPath, [
+    fileURLToPath(new URL("./bin/testigo.mjs", import.meta.url)), "verify", "--root", root,
+  ], { encoding: "utf8", timeout: 10_000 });
+  add(root, "first");
+  assert.doesNotMatch(verify().stdout, /newer version/);
+  appendForeign(root, { schemaVersion: 3 });
+  appendForeign(root, { schemaVersion: 4 });
+  const intact = verify();
+  assert.equal(intact.status, 0, intact.stderr);
+  assert.match(intact.stdout, /chain ok: 3 events\n.*seq 1 .*newer version.*Nothing more is recorded.*until/);
+
+  fs.writeFileSync(ledgerPath(root), bytes(root).toString("utf8").replace('"text":"first"', '"text":"other"'));
+  const broken = verify();
+  assert.equal(broken.status, 1);
+  assert.match(broken.stdout, /chain BROKEN at seq 0 \(3 lines\)\n.*seq 1 .*newer version/);
+});
+
+test("lines in version 2 are continued", () => {
+  const root = path.join(sandbox, "version-2");
+  add(root, "first");
+  appendForeign(root, { schemaVersion: 2 });
+  add(root, "third");
+  assert.deepEqual(verifyChain(root), { ok: true, total: 3, tornTail: false });
 });
 
 test("whitespace-only unterminated tails are separated without changing prior bytes", () => {
