@@ -284,8 +284,9 @@ The payload is an [in-toto Statement v1](https://in-toto.io/Statement/v1):
 The subject digest is sha256 (hex) over the UTF-8 bytes of the **compact JSON
 serialization of `predicate.events`** exactly as embedded in the statement
 (no whitespace, non-ASCII unescaped, member order preserved). JSON parsers
-that preserve object member order (JavaScript, Python) reproduce these bytes
-by re-serializing the parsed array compactly.
+that preserve object member order reproduce these bytes by re-serializing the
+parsed array compactly. Python's does; JavaScript's does too, except that it
+moves names like `"1"` to the front.
 
 ### 2.3 Predicate
 

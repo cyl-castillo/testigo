@@ -88,6 +88,11 @@ engine build on it (the Claude Code plugin ships a vendored copy, see
 [#25](https://github.com/cyl-castillo/testigo/issues/25) for the Codex and
 other plugins that follow).
 
+[`crates/testigo-core`](crates/testigo-core/) is the ledger and the packet
+verification as a Rust library. It reads and writes the same ledger files as the
+JavaScript core, and its tests run the conformance vectors and compare it with
+that core. Export, timestamps and capture are only in the JavaScript one so far.
+
 Lightweight capture without the console: [`cli/`](cli/) is a zero-dependency
 Node CLI that witnesses any Claude Code session via hooks, links cases, and
 exports signed packets — with the capture-scope differences

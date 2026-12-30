@@ -1,0 +1,19 @@
+[package]
+name = "testigo-core"
+version = "0.2.0"
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/cyl-castillo/testigo"
+description = "The Testigo protocol: hash-chained event ledger and proof-packet verification."
+publish = false
+
+[dependencies]
+base64 = "0.22"
+ed25519-dalek = { version = "3", default-features = false, features = ["fast"] }
+sha2 = "0.11"
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", features = ["process"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Threading"] }

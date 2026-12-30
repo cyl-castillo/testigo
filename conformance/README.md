@@ -109,7 +109,8 @@ node validation-test.mjs            # independent signature checks and profile b
 dependencies), maintained separately from the generator, CLI and browser.
 Its default profile is Testigo; session-chain requires explicit selection.
 Running `verify.mjs` alone checks the reference implementation; run
-`browser-test.mjs` and `../cli/test.mjs` for the other implementations.
+`browser-test.mjs`, `../cli/test.mjs` and `cargo test` for the other
+implementations.
 The browser test uses the actual embedded script and Node WebCrypto with a
 minimal DOM; it is not a visual or cross-browser compatibility test.
 

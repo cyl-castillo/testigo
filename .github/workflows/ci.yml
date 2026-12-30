@@ -52,6 +52,29 @@ jobs:
           node conformance/validation-test.mjs
           node conformance/browser-test.mjs
 
+  rust:
+    name: rust library (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    env:
+      # Pinned to agent-console's version, so that a new release of Rust or of
+      # its lints cannot fail this job by itself.
+      RUSTUP_TOOLCHAIN: 1.99.0
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      # The tests compare the library with the JavaScript core.
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component clippy,rustfmt
+        shell: bash
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+
   verifier:
     name: browser verifier (real Chrome)
     runs-on: ubuntu-latest
