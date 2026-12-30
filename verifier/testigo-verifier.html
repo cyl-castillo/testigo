@@ -172,6 +172,25 @@ function checkStructure(st) {
   return null;
 }
 
+// Points of order 1, 2, 4 or 8 (SPEC §2.4), with the top bit of the last byte
+// clear. Under such a public key a signature needs no private key and can fit
+// many payloads, or all of them. Libraries refuse them or not depending on
+// their version, so the verifier looks for itself.
+const SMALL_ORDER = [
+  "0100000000000000000000000000000000000000000000000000000000000000",
+  "c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac037a",
+  "0000000000000000000000000000000000000000000000000000000000000000",
+  "26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc05",
+  "ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+  "edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+  "eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+];
+function isSmallOrder(point) {
+  const y = Uint8Array.from(point);
+  y[31] &= 0x7f;
+  return SMALL_ORDER.includes(hex(y));
+}
+
 async function load(f) {
   $("summary").textContent = ""; $("summary").className = "check";
   for (const id of ["oks", "notes", "meta", "events", "tsp"]) $(id).replaceChildren();
@@ -191,8 +210,10 @@ async function load(f) {
   try {
     const pk = b64ToBytes(packet.publicKey || "");
     keyId = await sha256hex(pk);
+    const sig = b64ToBytes(sigEntry.sig || "");
     const key = await crypto.subtle.importKey("raw", pk, "Ed25519", true, ["verify"]);
-    sigOk = await crypto.subtle.verify("Ed25519", key, b64ToBytes(sigEntry.sig || ""), pae(env.payloadType, payloadBytes));
+    sigOk = !isSmallOrder(pk) && !isSmallOrder(sig.subarray(0, 32)) &&
+      await crypto.subtle.verify("Ed25519", key, sig, pae(env.payloadType, payloadBytes));
   } catch (e) { check("fail", `Signature check unavailable: ${e}`); }
   if (sigOk) check("ok", `Signature valid (Ed25519 / DSSE). Key id: ${keyId.slice(0, 16)}…`);
   else check("fail", "Signature INVALID — the packet does not match its signature.");

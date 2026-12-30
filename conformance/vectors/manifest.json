@@ -71,6 +71,46 @@
       }
     },
     {
+      "file": "invalid-small-order-key.proofpack.json",
+      "description": "The public key is the point of order 1 and the signature is one that fits every payload under it: no private key exists, and the same 64 bytes would sign any other contents. The keyid matches the key. Ed25519 libraries accept or refuse it depending on their version; a verifier MUST refuse it at §2.4 step 3.",
+      "expect": {
+        "valid": false,
+        "firstFailure": "signature"
+      }
+    },
+    {
+      "file": "invalid-small-order-key-8.proofpack.json",
+      "description": "The same forgery with a public key of order 8, under which a given signature fits one payload in eight. It catches a verifier that refuses only the key of invalid-small-order-key. MUST fail §2.4 step 3.",
+      "expect": {
+        "valid": false,
+        "firstFailure": "signature"
+      }
+    },
+    {
+      "file": "invalid-small-order-signature.proofpack.json",
+      "description": "Signed with the conformance key, but the first half of the signature (R) is the point of order 1. The equation holds; libraries accept or refuse it depending on their version. MUST fail §2.4 step 3, so that the verdict does not depend on the library.",
+      "expect": {
+        "valid": false,
+        "firstFailure": "signature"
+      }
+    },
+    {
+      "file": "invalid-cofactored-signature.proofpack.json",
+      "description": "Signed with the conformance key, but with the point of order 2 added to R. Of the two equations RFC 8032 §5.1.7 allows, the signature satisfies only the one multiplied by the cofactor. MUST fail §2.4 step 3, which names the other one.",
+      "expect": {
+        "valid": false,
+        "firstFailure": "signature"
+      }
+    },
+    {
+      "file": "invalid-public-key-length.proofpack.json",
+      "description": "publicKey is the conformance key with one byte appended, and keyid is the sha256 of those 33 bytes. A parser that ignores the extra byte verifies the signature under a key id nobody published. MUST fail §2.4 step 3.",
+      "expect": {
+        "valid": false,
+        "firstFailure": "signature"
+      }
+    },
+    {
       "file": "invalid-digest.proofpack.json",
       "description": "Producer bug signed over: the subject digest does not match the packed events. The signature VERIFIES — the defect is inside the signed statement. MUST fail §2.4 step 4.",
       "expect": {

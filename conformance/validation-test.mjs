@@ -8,6 +8,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { verifyPacket } from "./verify.mjs";
 import { verifyPacket as cliVerify } from "../packages/core/verify.mjs";
+import { SMALL_ORDER_KEYS, forged } from "./small-order.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const draft = { predicateType: "https://in-toto.io/attestation/session-chain/v0.1" };
@@ -58,9 +59,14 @@ for (const malformed of [null, [], {}, { format: "testigo-proofpack/v0.1" }, { f
   assert.equal(verifyPacket(malformed).valid, false);
   assert.equal(cliVerify(malformed).valid, false);
 }
+for (const key of SMALL_ORDER_KEYS) {
+  const packet = forged(read("vectors/valid-minimal.proofpack.json"), key);
+  assert.equal(verifyPacket(packet).firstFailure, "signature", `reference: small-order key ${key.hex}`);
+  assert.equal(cliVerify(packet).firstFailure, "signature", `CLI: small-order key ${key.hex}`);
+}
 for (const name of ["demo", "fixy-deploy-verification"]) {
   const packet = read(`../examples/${name}.proofpack.json`);
   assert.ok(verifyPacket(packet).valid, `${name}: reference compatibility`);
   assert.ok(cliVerify(packet).valid, `${name}: CLI compatibility`);
 }
-console.log(`validation: ${signed} isolated semantic negatives have valid signatures; profile boundaries, malformed inputs and existing examples pass`);
+console.log(`validation: ${signed} isolated semantic negatives have valid signatures; small-order keys, profile boundaries, malformed inputs and existing examples pass`);

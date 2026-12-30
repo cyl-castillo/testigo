@@ -24,6 +24,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { SMALL_ORDER_KEYS, forged, resigned, signedForCofactor, signedWithoutNonce } from "./small-order.mjs";
+
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.join(HERE, "vectors");
 const TOKEN_FIXTURE = path.join(HERE, "fixtures", "timestamp-token.b64");
@@ -288,6 +290,41 @@ add(
       p.envelope.signatures[0].sig = bad.toString("base64");
     },
   }),
+  { valid: false, firstFailure: "signature" },
+);
+
+add(
+  "invalid-small-order-key",
+  "The public key is the point of order 1 and the signature is one that fits every payload under it: no private key exists, and the same 64 bytes would sign any other contents. The keyid matches the key. Ed25519 libraries accept or refuse it depending on their version; a verifier MUST refuse it at §2.4 step 3.",
+  forged(VALID_MINIMAL, SMALL_ORDER_KEYS[0]),
+  { valid: false, firstFailure: "signature" },
+);
+
+add(
+  "invalid-small-order-key-8",
+  "The same forgery with a public key of order 8, under which a given signature fits one payload in eight. It catches a verifier that refuses only the key of invalid-small-order-key. MUST fail §2.4 step 3.",
+  forged(VALID_MINIMAL, SMALL_ORDER_KEYS[1]),
+  { valid: false, firstFailure: "signature" },
+);
+
+add(
+  "invalid-small-order-signature",
+  "Signed with the conformance key, but the first half of the signature (R) is the point of order 1. The equation holds; libraries accept or refuse it depending on their version. MUST fail §2.4 step 3, so that the verdict does not depend on the library.",
+  signedWithoutNonce(VALID_MINIMAL, SEED),
+  { valid: false, firstFailure: "signature" },
+);
+
+add(
+  "invalid-cofactored-signature",
+  "Signed with the conformance key, but with the point of order 2 added to R. Of the two equations RFC 8032 §5.1.7 allows, the signature satisfies only the one multiplied by the cofactor. MUST fail §2.4 step 3, which names the other one.",
+  signedForCofactor(VALID_MINIMAL, SEED),
+  { valid: false, firstFailure: "signature" },
+);
+
+add(
+  "invalid-public-key-length",
+  "publicKey is the conformance key with one byte appended, and keyid is the sha256 of those 33 bytes. A parser that ignores the extra byte verifies the signature under a key id nobody published. MUST fail §2.4 step 3.",
+  resigned(VALID_MINIMAL, Buffer.concat([PUB_RAW, Buffer.from([0])]), Buffer.from(VALID_MINIMAL.envelope.signatures[0].sig, "base64")),
   { valid: false, firstFailure: "signature" },
 );
 

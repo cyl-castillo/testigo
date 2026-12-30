@@ -59,6 +59,25 @@ function checkStructure(st) {
   return null;
 }
 
+// Points of order 1, 2, 4 or 8 (SPEC §2.4), with the top bit of the last byte
+// clear. Under such a public key a signature needs no private key and can fit
+// many payloads, or all of them. Libraries refuse them or not depending on
+// their version, so the verifier looks for itself.
+const SMALL_ORDER = [
+  "0100000000000000000000000000000000000000000000000000000000000000",
+  "c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac037a",
+  "0000000000000000000000000000000000000000000000000000000000000000",
+  "26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc05",
+  "ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+  "edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+  "eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+];
+function isSmallOrder(point) {
+  const y = Buffer.from(point);
+  y[31] &= 0x7f;
+  return SMALL_ORDER.includes(y.toString("hex"));
+}
+
 /// Returns { valid, firstFailure, counts, timestamp, keyId } —
 /// Failure codes include profile/structure checks (payloadType, statementType,
 /// predicateType, predicate, subject, events, entry, range, sequence), then
@@ -85,12 +104,14 @@ export function verifyPacket(pkt) {
   ]);
   let sigOk = false;
   try {
+    const sig = Buffer.from(sigEntry.sig ?? "", "base64");
     const key = crypto.createPublicKey({
       key: Buffer.concat([Buffer.from("302a300506032b6570032100", "hex"), pubRaw]),
       format: "der",
       type: "spki",
     });
-    sigOk = crypto.verify(null, pae, key, Buffer.from(sigEntry.sig ?? "", "base64"));
+    sigOk = pubRaw.length === 32 && !isSmallOrder(pubRaw) && !isSmallOrder(sig.subarray(0, 32)) &&
+      crypto.verify(null, pae, key, sig);
   } catch {}
   if (!sigOk) return fail("signature");
 
