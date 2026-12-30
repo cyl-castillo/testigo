@@ -341,7 +341,10 @@ Given a packet, a verifier MUST:
    `application/vnd.in-toto+json` (failures `format`, `payloadType`).
 2. Decode `publicKey`; compute `keyid` = sha256 hex; require it to equal
    `signatures[0].keyid`.
-3. Verify the Ed25519 signature over `PAE(payloadType, payload)`.
+3. Require `publicKey` to be 32 bytes, and neither it nor the first 32 bytes of
+   the signature to be a small-order point (below). Verify the Ed25519
+   signature over `PAE(payloadType, payload)` with the stricter of the two
+   equations RFC 8032 §5.1.7 allows, `[S]B = R + [k]A'` (`signature`).
 4. Parse the statement; require `_type` = `https://in-toto.io/Statement/v1`
    and the Testigo `predicateType` from §2.2 (failures `statementType`,
    `predicateType`). Validate required fields, entry structure, inclusive
@@ -371,6 +374,26 @@ Given a packet, a verifier MUST:
 
 A packet is *valid* when steps 1–6 (including 6c) pass. What validity means
 — and does not mean — is spelled out in §3.
+
+**Small-order points (step 3).** Eight Ed25519 points have order 1, 2, 4
+or 8. With one of them as the public key, a signature that fits can be found
+without any private key. Under the point of order 1 one signature fits every
+payload, so a publisher could have it timestamped (§2.5) and choose the
+contents afterwards. Libraries accept or refuse these points depending on the
+library and its version, so a verifier MUST check for them or call a function
+documented to refuse them (ed25519-dalek's `verify_strict`, for example).
+These are all their encodings, canonical or not, in hex and with the top bit of
+the last byte cleared:
+
+```
+0100000000000000000000000000000000000000000000000000000000000000
+c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac037a
+0000000000000000000000000000000000000000000000000000000000000000
+26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc05
+ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f
+edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f
+eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f
+```
 
 The CLI and browser implement the Testigo profile. The reference verifier
 defaults to Testigo and additionally implements an **explicitly selected**
@@ -565,6 +588,12 @@ adds `profile` for an unsupported caller-selected profile. The existing
 the CLI); selecting the session-chain draft always enforces its existing
 `exportedAt` check, including calendar validity. Existing `redactionCount`
 and `processContext` codes cover the corresponding structural tightenings.
+
+Step 3 is a tightening too: a public key that is not 32 bytes, or a
+small-order point as the key or in the signature, now fails with `signature`.
+Until then the verdict depended on the Ed25519 library in use. No signer that
+follows RFC 8032 produces either one. Step 3 also names the equation now, which
+changes no verdict of the verifiers in this repository.
 
 The browser's RFC 3161 handling is a **loosening**: an undecodable token or
 an imprint mismatch is now a warning rather than a packet failure, matching

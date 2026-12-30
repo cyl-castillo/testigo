@@ -33,6 +33,11 @@ wrong, it is reading the same text in a different order.
 | `invalid-format` | §2.4 step 1 | reject: unknown format |
 | `invalid-keyid` | step 2 | reject: keyid ≠ sha256(publicKey) |
 | `invalid-signature` | step 3 | reject: DSSE signature invalid |
+| `invalid-small-order-key` | step 3 | reject: public key of order 1 — **one signature fits every payload**, no private key involved |
+| `invalid-small-order-key-8` | step 3 | reject: the same forgery with a public key of order 8 |
+| `invalid-small-order-signature` | step 3 | reject: honest key, small-order point in the signature; libraries disagree, verifiers must not |
+| `invalid-cofactored-signature` | step 3 | reject: honest key; only the equation multiplied by the cofactor holds |
+| `invalid-public-key-length` | step 3 | reject: `publicKey` is not 32 bytes (keyid matches!) |
 | `invalid-digest` | step 4 | reject: subject digest ≠ packed events (signature valid!) |
 | `invalid-linkage` | step 5 | reject: chain broken at a stub (signature + digest valid!) |
 | `invalid-content-hash` | step 6 | reject: clean line doesn't recompute (linkage holds!) |
