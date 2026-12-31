@@ -58,7 +58,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        # An Intel Mac, because GitHub is short of ARM ones and cancels their
+        # jobs: https://github.com/actions/runner-images/issues/15291
+        os: [ubuntu-latest, windows-latest, macos-26-intel]
     env:
       # Pinned to agent-console's version, so that a new release of Rust or of
       # its lints cannot fail this job by itself.
