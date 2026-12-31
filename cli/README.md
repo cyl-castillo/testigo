@@ -213,8 +213,10 @@ append work remains linear in ledger size.
 
 Witnessing remains best effort: lock contention times out after five
 seconds, and a crash or storage failure can still leave an event unrecorded
-(a failed fsync can leave its durability uncertain). Hooks still exit 0;
-`TESTIGO_DEBUG=1` reports failures. A live lock is never stolen based on age.
+(a failed fsync can leave its durability uncertain). A ledger that holds a line
+in a newer version (SPEC §1.2.2) takes no more events until testigo is updated;
+`testigo verify` says so. Hooks still exit 0; `TESTIGO_DEBUG=1` reports
+failures. A live lock is never stolen based on age.
 A confirmed dead owner can be reclaimed, but an ownerless lock (including
 an old-version lock, or a crash between directory creation and owner
 registration/removal) requires manual removal **after confirming no writer

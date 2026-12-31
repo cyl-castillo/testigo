@@ -30,9 +30,16 @@ wrong, it is reading the same text in a different order.
 | `valid-minimal` | — | valid; 5/5 content hashes recompute |
 | `valid-redacted-stub` | §2.3 redaction + stubs | valid; 2 redacted + 1 stub **visibly reported** |
 | `valid-unknown-kind` | §1.7 open kinds | valid; unknown kinds MUST NOT fail verification |
+| `valid-actors` | §1.2.1 open actors | valid; every actor the spec describes and one it doesn't — an unknown actor MUST NOT fail verification |
+| `valid-line-versions` | §1.2.2 | valid; one ledger mixing line version 1, version 2 and a newer one |
 | `invalid-format` | §2.4 step 1 | reject: unknown format |
 | `invalid-keyid` | step 2 | reject: keyid ≠ sha256(publicKey) |
 | `invalid-signature` | step 3 | reject: DSSE signature invalid |
+| `invalid-small-order-key` | step 3 | reject: public key of order 1 — **one signature fits every payload**, no private key involved |
+| `invalid-small-order-key-8` | step 3 | reject: the same forgery with a public key of order 8 |
+| `invalid-small-order-signature` | step 3 | reject: honest key, small-order point in the signature; libraries disagree, verifiers must not |
+| `invalid-cofactored-signature` | step 3 | reject: honest key; only the equation multiplied by the cofactor holds |
+| `invalid-public-key-length` | step 3 | reject: `publicKey` is not 32 bytes (keyid matches!) |
 | `invalid-digest` | step 4 | reject: subject digest ≠ packed events (signature valid!) |
 | `invalid-linkage` | step 5 | reject: chain broken at a stub (signature + digest valid!) |
 | `invalid-content-hash` | step 6 | reject: clean line doesn't recompute (linkage holds!) |
@@ -102,14 +109,16 @@ node validation-test.mjs            # independent signature checks and profile b
 dependencies), maintained separately from the generator, CLI and browser.
 Its default profile is Testigo; session-chain requires explicit selection.
 Running `verify.mjs` alone checks the reference implementation; run
-`browser-test.mjs` and `../cli/test.mjs` for the other implementations.
+`browser-test.mjs`, `../cli/test.mjs` and `cargo test` for the other
+implementations.
 The browser test uses the actual embedded script and Node WebCrypto with a
 minimal DOM; it is not a visual or cross-browser compatibility test.
 
 The profile regression vectors cover signed unknown predicate types, wrong
 statement/payload types, required metadata, false range bounds, sequence
-gaps/duplicates/types across full, redacted and stub entries, and malformed
-structures. Full-line sequence mutations rehash and relink the entire chain;
+gaps/duplicates/types across full, redacted and stub entries, malformed
+actors and line versions, and malformed structures. Full-line sequence
+mutations rehash and relink the entire chain;
 digests and signatures are regenerated, so a stale signature cannot hide the
 semantic failure. Positive guards cover additive fields, unknown kinds,
 partial/single-event ranges, all-stub segments, legacy optional fields, and

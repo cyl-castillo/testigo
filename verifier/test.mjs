@@ -149,17 +149,17 @@ test("browser rendering treats packet values as text", async (t) => {
         [attack, {}, ""],
       ];
       const packet = mutate((pred) => {
-        // Structurally valid lines (ts, enum actor, linkage fields) so the
-        // profile check passes and every detail branch actually renders.
+        // Structurally valid lines (ts, linkage fields) so the profile check
+        // passes and every detail branch actually renders.
         pred.events = cases.map(([kind, payload], seq) => ({
-          line: JSON.stringify({ seq, ts: seq + 1, caseId: attack, kind, actor: "agent", payload,
+          line: JSON.stringify({ seq, ts: seq + 1, caseId: attack, kind, actor: attack, payload,
             prevHash: seq ? "a".repeat(64) : "genesis", hash: "a".repeat(64) }),
           redacted: seq % 2 === 1,
         }));
         pred.range = { fromSeq: 0, toSeq: cases.length - 1, prevHashBefore: "genesis" };
       }, true);
       const state = await render(packet);
-      assert.deepEqual(state.rows, cases.map(([kind, , detail], seq) => [String(seq), kind + (seq % 2 ? " ⚠" : ""), "agent", detail]));
+      assert.deepEqual(state.rows, cases.map(([kind, , detail], seq) => [String(seq), kind + (seq % 2 ? " ⚠" : ""), attack, detail]));
       assert.equal(await page.locator("#events td.kind").count(), cases.length);
     });
 

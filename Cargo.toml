@@ -1,0 +1,7 @@
+[workspace]
+members = ["crates/testigo-core"]
+resolver = "2"
+
+# The tests check thousands of signatures, which is slow without optimization.
+[profile.dev.package."*"]
+opt-level = 2

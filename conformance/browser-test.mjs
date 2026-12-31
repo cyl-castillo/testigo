@@ -7,6 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
+import { SMALL_ORDER_KEYS, forged } from "./small-order.mjs";
 import { verifyPacket } from "./verify.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -64,4 +65,17 @@ for (const dir of ["vectors", "../predicate/vectors"]) {
     count++;
   }
 }
+const valid = JSON.parse(fs.readFileSync(path.join(here, "vectors/valid-minimal.proofpack.json"), "utf8"));
+for (const key of SMALL_ORDER_KEYS) {
+  context.inputFile = { text: async () => JSON.stringify(forged(valid, key)) };
+  await vm.runInContext("load(inputFile)", context);
+  assert.ok(renderedChecks().some(e => e.className === "check fail" && e.textContent.includes("Signature INVALID")), `small-order key ${key.hex}`);
+}
+const unreadable = structuredClone(valid);
+unreadable.envelope.signatures[0].sig = "*";
+context.inputFile = { text: async () => JSON.stringify(unreadable) };
+await vm.runInContext("load(inputFile)", context);
+const reasons = renderedChecks().filter(e => e.className === "check fail").map(e => e.textContent).join("\n");
+assert.match(reasons, /Signature INVALID/);
+assert.doesNotMatch(reasons, /keyid:/, "a signature that is not base64 says nothing about the key id");
 console.log(`browser script: ${count} vectors pass (WebCrypto + rendering; Testigo profile)`);

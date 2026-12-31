@@ -10,6 +10,10 @@ import path from "node:path";
 
 const MAX_PAYLOAD_BYTES = 4096;
 const LOCKED_STATE = Symbol("testigo.lockedState");
+/// Newest line version this producer implements (§1.2.2). Version 2 is
+/// version 1 with `schemaVersion` present, so lines are written without it.
+const LINE_VERSION = 2;
+const isNewerVersion = (event) => event?.schemaVersion > LINE_VERSION;
 
 export const sha256hex = (buf) => crypto.createHash("sha256").update(buf).digest("hex");
 
@@ -147,6 +151,12 @@ export function append(root, spec) {
   const p = ledgerPath(root);
   return withLock(p, () => {
     const { lines, parsed, tornTail, missingNewline, tailOffset } = readLedger(root);
+    // Before the factory and before any repair: what looks like a torn tail
+    // or a familiar member may mean something else in a newer version.
+    const newer = parsed.find(isNewerVersion);
+    if (newer) {
+      throw new Error(`ledger has line version ${newer.schemaVersion}; this producer implements up to ${LINE_VERSION}. Nothing was changed — update testigo to keep recording`);
+    }
     if (typeof spec === "function") {
       const locked = stateFromEvents(parsed);
       Object.defineProperty(locked, LOCKED_STATE, { value: true });
@@ -217,9 +227,13 @@ export function unhashEventLine(line, expectedHash) {
 }
 
 /// Walk the chain (§1.5): seq strictly increments, prevHash links, every
-/// content hash recomputes from the raw bytes.
+/// content hash recomputes from the raw bytes. `newerVersionAtSeq` is there
+/// only when some line has a newer version than this one (§1.2.2): its hashes
+/// are checked like any other, what it means cannot be vouched for.
 export function verifyChain(root, snapshot = readLedger(root)) {
-  const { lines, tornTail } = snapshot;
+  const { lines, parsed, tornTail } = snapshot;
+  const newer = parsed.findIndex(isNewerVersion);
+  const version = newer < 0 ? {} : { newerVersionAtSeq: parsed[newer].seq ?? newer };
   let prev = "genesis";
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
@@ -227,16 +241,16 @@ export function verifyChain(root, snapshot = readLedger(root)) {
     try {
       v = JSON.parse(line);
     } catch {
-      return { ok: false, total: lines.length, brokenAtSeq: i, tornTail };
+      return { ok: false, total: lines.length, brokenAtSeq: i, tornTail, ...version };
     }
     const unhashed = unhashEventLine(line, v.hash);
     const recomputed = unhashed === null ? null : sha256hex(Buffer.from(unhashed, "utf8"));
     if (unhashed === null || v.seq !== i || v.prevHash !== prev || recomputed !== v.hash) {
-      return { ok: false, total: lines.length, brokenAtSeq: v.seq ?? i, tornTail };
+      return { ok: false, total: lines.length, brokenAtSeq: v.seq ?? i, tornTail, ...version };
     }
     prev = v.hash;
   }
-  return { ok: true, total: lines.length, tornTail };
+  return { ok: true, total: lines.length, tornTail, ...version };
 }
 
 // ---- session/turn state (derived from the ledger, never separately written) ----
