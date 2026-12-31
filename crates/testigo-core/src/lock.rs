@@ -93,6 +93,8 @@ fn take(dir: &Path, owner: &Path) -> io::Result<bool> {
 fn claim(dir: &Path, owner: &Path) -> io::Result<bool> {
     let alone = match File::create_new(owner) {
         Err(error) if error.kind() == ErrorKind::NotFound => return Ok(false),
+        // What macOS may answer if the directory is removed at that very moment.
+        Err(error) if cfg!(target_os = "macos") && error.kind() == ErrorKind::InvalidInput => return Ok(false),
         Err(error) => Err(error),
         Ok(_) => fs::read_dir(dir).map(|entries| entries.count() == 1),
     };
